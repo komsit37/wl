@@ -1,0 +1,4 @@
+ SYM     NAME             PRICE    CHG%  NOTE  GOOD           
+ 7203.T  Yahoo 7203.T  2,310.50  -1.23%  core  profitable biz 
+ 1813.T  Yahoo 1813.T  2,310.50  -1.23%                       
+ 7292.T  Yahoo 7292.T  2,310.50  -1.23%                       

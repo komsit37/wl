@@ -1,0 +1,37 @@
+[
+  {
+    "name": "activists/Elliott",
+    "file": "nested.yaml",
+    "group": [
+      "activists",
+      "Elliott"
+    ],
+    "columns": [
+      "sym",
+      "name",
+      "price",
+      "chg%",
+      "cost"
+    ],
+    "items": [
+      {
+        "sym": "6503.T",
+        "name": "Yahoo 6503.T",
+        "fields": {
+          "cost": 1850
+        },
+        "quote": {
+          "chg%": {
+            "raw": -1.23,
+            "fmt": "-1.23%"
+          },
+          "price": {
+            "raw": 2310.5,
+            "fmt": "2,310.50"
+          }
+        },
+        "error": null
+      }
+    ]
+  }
+]

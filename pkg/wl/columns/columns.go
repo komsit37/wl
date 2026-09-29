@@ -281,6 +281,24 @@ func Extract(m map[string]any, path string) (string, bool) {
 	return "", false
 }
 
+// ExtractValue returns the original value at the first populated path.
+func ExtractValue(m map[string]any, path string) (any, bool) {
+	if m == nil {
+		return nil, false
+	}
+	for _, alt := range strings.Split(path, "|") {
+		v, ok := walkOnce(m, strings.TrimSpace(alt))
+		if !ok || v == nil {
+			continue
+		}
+		if s, ok := v.(string); ok && strings.TrimSpace(s) == "" {
+			continue
+		}
+		return v, true
+	}
+	return nil, false
+}
+
 func stringify(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)

@@ -63,6 +63,9 @@ wl samples/simple.yaml
 
 # Nested groups with a custom column set from the sample config
 wl samples/nested.yaml --config samples/config.yaml --col-set "sym,overview"
+
+# Get quotes without creating a watchlist
+wl quote 7203.T AAPL -o json --pretty
 ```
 
 - List available columns and sets:
@@ -70,6 +73,7 @@ wl samples/nested.yaml --config samples/config.yaml --col-set "sym,overview"
 ```
 wl --list-cols
 wl --config samples/config.yaml --list-col-sets
+wl --version
 ```
 
 - Show watchlist names (derived from file, directory layout, and group names):
@@ -85,6 +89,8 @@ Render a watchlist
 
 Usage:
   wl [file|dir] [flags]
+  wl quote SYMBOL [SYMBOL...] [flags]
+  wl version
 
 Flags:
   -C, --col-set string      comma-separated column sets: price,assetProfile
@@ -102,10 +108,11 @@ Flags:
       --max-col-width int   max width per column before wrapping (characters) (default 40)
       --desc                sort in descending order (default asc)
       --no-color            disable color output
-  -o, --output string       output format: table|json (default "table")
+  -o, --output string       output format: table|json|syms (default "table")
   -p, --pretty              pretty-print JSON output
   -s, --sort string         sort rows by column (handles text, numbers, formatted values, and chg%)
       --source string       data source: yaml|db (default "yaml")
+      --version             print the version (0.2.0)
 ```
 
 ### Yahoo Finance caching
@@ -246,7 +253,25 @@ wl <dir> --filter "/^watchlist\/tech$/"  # regex
 
 - Output formats:
   - `--output table` (default). Use `--no-color` to disable color and `--max-col-width` to wrap long text.
-  - `--output json` with `--pretty` for human-readable JSON.
+  - `--output json` with `--pretty` for human-readable JSON. Yahoo data is fetched for the requested columns.
+  - `--output syms` prints symbols only and does not fetch market data.
+
+### JSON output
+
+JSON is an array of watchlists. Each list includes its display `name`, its `file` path relative to the input directory (or the base name for a single file), the `group` path inside that file, computed `columns`, and `items`. For `wl quote`, the list name is `quote`, with an empty file and group.
+
+Each item has `sym`, a Yahoo name when available (falling back to the YAML name), typed custom YAML `fields`, and `quote` values for the requested Yahoo columns. A quote value has `raw` (number, string, or `null`) and `fmt` (the table's display string without color). `error` is `null` or a message for that symbol; other symbols still render if one fetch fails.
+
+```json
+[{"name":"Japan/activists/Elliott","file":"Japan/activists.yaml","group":["Elliott"],"columns":["sym","name","price","chg%","cost"],"items":[{"sym":"6503.T","name":"Mitsubishi Electric","fields":{"cost":1850},"quote":{"price":{"raw":2310.5,"fmt":"2,310.50"},"chg%":{"raw":-1.23,"fmt":"-1.23%"}},"error":null}]}]
+```
+
+`wl quote` accepts comma or space separated symbols and defaults to `sym,name,price,chg%`. It uses the same cache, column and config flags as watchlist rendering:
+
+```
+wl quote 7203.T,AAPL -c price,chg% -o json --pretty
+wl quote 7203.T AAPL -C price -o table
+```
 
 ## Data sources and home directory
 

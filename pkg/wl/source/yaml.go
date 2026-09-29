@@ -67,6 +67,7 @@ func (YAMLSource) Load(ctx context.Context, spec any) ([]types.Watchlist, error)
 			prefix := strings.TrimSuffix(rel, ext)
 			prefix = filepath.ToSlash(prefix)
 			for i := range lists {
+				lists[i].File = filepath.ToSlash(rel)
 				if strings.TrimSpace(lists[i].Name) == "" {
 					lists[i].Name = prefix
 				} else if prefix != "" {
@@ -90,6 +91,7 @@ func (YAMLSource) Load(ctx context.Context, spec any) ([]types.Watchlist, error)
 	// If a list has no name, use the file name as a fallback.
 	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	for i := range lists {
+		lists[i].File = filepath.Base(path)
 		if strings.TrimSpace(lists[i].Name) == "" {
 			lists[i].Name = base
 		}
@@ -161,6 +163,7 @@ func parseYAML(data []byte) ([]types.Watchlist, error) {
 			if len(leafItems) > 0 {
 				lists = append(lists, types.Watchlist{
 					Name:    deriveName(path),
+					Group:   append([]string{}, path...),
 					Columns: append([]string(nil), explicitCols...),
 					Items:   leafItems,
 				})
@@ -194,6 +197,7 @@ func parseYAML(data []byte) ([]types.Watchlist, error) {
 			if isLeaf(n) {
 				lists = append(lists, types.Watchlist{
 					Name:    deriveName(path),
+					Group:   append([]string{}, path...),
 					Columns: append([]string(nil), explicitCols...),
 					Items:   []types.Item{toItem(n)},
 				})

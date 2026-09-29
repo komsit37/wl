@@ -3,6 +3,10 @@ package pipeline
 import (
 	"context"
 	"io"
+	"strings"
+	"sync"
+
+	yfgo "github.com/komsit37/yf-go"
 
 	"github.com/komsit37/wl/pkg/wl/columns"
 	"github.com/komsit37/wl/pkg/wl/filter"
@@ -15,6 +19,12 @@ type Runner struct {
 	Source   source.Source
 	Renderer render.Renderer
 	Writer   io.Writer
+	Fetcher  Fetcher
+}
+
+// Fetcher is the part of the Yahoo client needed by the pipeline.
+type Fetcher interface {
+	QuoteSummary(context.Context, string, []yfgo.QuoteSummaryModule) (any, error)
 }
 
 type ExecuteOptions struct {
@@ -57,6 +67,45 @@ func (r *Runner) Execute(ctx context.Context, spec any, opts ExecuteOptions) err
 			cols = columns.Compute(l.Columns, l.Items)
 		}
 		lists[i].Columns = cols
+	}
+	if r.Fetcher != nil {
+		// Keep a small bounded number of requests in flight. Each item owns its
+		// result, so failures do not affect other symbols or the process exit.
+		var wg sync.WaitGroup
+		sem := make(chan struct{}, 8)
+		for li := range lists {
+			needed := append([]string(nil), lists[li].Columns...)
+			if strings.TrimSpace(opts.SortBy) != "" {
+				needed = append(needed, opts.SortBy)
+			}
+			mods := columns.RequiredModules(needed)
+			if len(mods) == 0 {
+				continue
+			}
+			for ii := range lists[li].Items {
+				item := &lists[li].Items[ii]
+				if strings.TrimSpace(item.Sym) == "" {
+					continue
+				}
+				wg.Add(1)
+				sem <- struct{}{}
+				go func(item *types.Item, mods []yfgo.QuoteSummaryModule) {
+					defer wg.Done()
+					defer func() { <-sem }()
+					raw, err := r.Fetcher.QuoteSummary(ctx, item.Sym, mods)
+					if err != nil {
+						message := strings.TrimSpace(strings.SplitN(err.Error(), "\n", 2)[0])
+						if chars := []rune(message); len(chars) > 200 {
+							message = string(chars[:200])
+						}
+						item.Error = message
+						return
+					}
+					item.Raw = columns.RawToMap(raw)
+				}(item, mods)
+			}
+		}
+		wg.Wait()
 	}
 
 	return r.Renderer.Render(r.Writer, lists, render.RenderOptions{

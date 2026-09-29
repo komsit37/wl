@@ -1,0 +1,54 @@
+[
+  {
+    "name": "flat",
+    "file": "flat.yaml",
+    "group": [],
+    "columns": [
+      "sym",
+      "name",
+      "price",
+      "chg%",
+      "cost",
+      "note"
+    ],
+    "items": [
+      {
+        "sym": "6503.T",
+        "name": "Yahoo 6503.T",
+        "fields": {
+          "cost": 1850,
+          "note": "thesis"
+        },
+        "quote": {
+          "chg%": {
+            "raw": -1.23,
+            "fmt": "-1.23%"
+          },
+          "price": {
+            "raw": 2310.5,
+            "fmt": "2,310.50"
+          }
+        },
+        "error": null
+      },
+      {
+        "sym": "BAD",
+        "name": "",
+        "fields": {
+          "cost": 12
+        },
+        "quote": {
+          "chg%": {
+            "raw": null,
+            "fmt": ""
+          },
+          "price": {
+            "raw": null,
+            "fmt": ""
+          }
+        },
+        "error": "quote unavailable"
+      }
+    ]
+  }
+]

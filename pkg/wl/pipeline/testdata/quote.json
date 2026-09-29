@@ -1,0 +1,47 @@
+[
+  {
+    "name": "quote",
+    "file": "",
+    "group": [],
+    "columns": [
+      "sym",
+      "name",
+      "price",
+      "chg%"
+    ],
+    "items": [
+      {
+        "sym": "AAPL",
+        "name": "Yahoo AAPL",
+        "fields": {},
+        "quote": {
+          "chg%": {
+            "raw": -1.23,
+            "fmt": "-1.23%"
+          },
+          "price": {
+            "raw": 2310.5,
+            "fmt": "2,310.50"
+          }
+        },
+        "error": null
+      },
+      {
+        "sym": "7203.T",
+        "name": "Yahoo 7203.T",
+        "fields": {},
+        "quote": {
+          "chg%": {
+            "raw": -1.23,
+            "fmt": "-1.23%"
+          },
+          "price": {
+            "raw": 2310.5,
+            "fmt": "2,310.50"
+          }
+        },
+        "error": null
+      }
+    ]
+  }
+]

@@ -1,7 +1,6 @@
 package render
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"regexp"
@@ -13,22 +12,13 @@ import (
 	"github.com/jedib0t/go-pretty/v6/text"
 	"github.com/mattn/go-runewidth"
 
-	yfgo "github.com/komsit37/yf-go"
-
 	"github.com/komsit37/wl/pkg/wl/columns"
 	"github.com/komsit37/wl/pkg/wl/types"
 )
 
-type TableRenderer struct{ Client *yfgo.Client }
+type TableRenderer struct{}
 
-func NewTableRenderer() *TableRenderer { return NewTableRendererWithClient(nil) }
-
-func NewTableRendererWithClient(client *yfgo.Client) *TableRenderer {
-	if client == nil {
-		client = yfgo.NewClient()
-	}
-	return &TableRenderer{Client: client}
-}
+func NewTableRenderer() *TableRenderer { return &TableRenderer{} }
 
 func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts RenderOptions) error {
 	if len(lists) == 0 {
@@ -68,7 +58,7 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 		// We'll compute dynamic per-column alignment after gathering row values.
 		// Then we set the ColumnConfigs before appending rows.
 
-		// Pre-fetch and compute sort keys
+		// Compute sort keys from data supplied by the pipeline.
 		type rowData struct {
 			it       types.Item
 			raw      map[string]any
@@ -79,19 +69,8 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 		}
 
 		rows := make([]rowData, 0, len(list.Items))
-		// Determine modules needed for display columns plus possibly sort column
-		neededCols := cols
-		if strings.TrimSpace(opts.SortBy) != "" {
-			// ensure sort column is included for module calc
-			neededCols = append(append([]string(nil), cols...), opts.SortBy)
-		}
-		mods := columns.RequiredModules(neededCols)
 		for _, it := range list.Items {
-			raw, err := r.Client.QuoteSummary(context.Background(), it.Sym, mods)
-			if err != nil {
-				raw = nil
-			}
-			m := columns.RawToMap(raw)
+			m := it.Raw
 			rd := rowData{it: it, raw: m}
 			if strings.TrimSpace(opts.SortBy) != "" {
 				rd.dispSort, rd.numSort, rd.hasNum, rd.missing = computeSortKey(opts.SortBy, it, m)

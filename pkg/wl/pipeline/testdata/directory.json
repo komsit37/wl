@@ -1,0 +1,68 @@
+[
+  {
+    "name": "Japan/activists/Elliott",
+    "file": "Japan/activists.yaml",
+    "group": [
+      "Elliott"
+    ],
+    "columns": [
+      "sym",
+      "name",
+      "price",
+      "chg%",
+      "note"
+    ],
+    "items": [
+      {
+        "sym": "6503.T",
+        "name": "Yahoo 6503.T",
+        "fields": {
+          "note": "position"
+        },
+        "quote": {
+          "chg%": {
+            "raw": -1.23,
+            "fmt": "-1.23%"
+          },
+          "price": {
+            "raw": 2310.5,
+            "fmt": "2,310.50"
+          }
+        },
+        "error": null
+      }
+    ]
+  },
+  {
+    "name": "US/core",
+    "file": "US/core.yml",
+    "group": [],
+    "columns": [
+      "sym",
+      "name",
+      "price",
+      "chg%",
+      "cost"
+    ],
+    "items": [
+      {
+        "sym": "AAPL",
+        "name": "Yahoo AAPL",
+        "fields": {
+          "cost": 200
+        },
+        "quote": {
+          "chg%": {
+            "raw": -1.23,
+            "fmt": "-1.23%"
+          },
+          "price": {
+            "raw": 2310.5,
+            "fmt": "2,310.50"
+          }
+        },
+        "error": null
+      }
+    ]
+  }
+]

@@ -21,6 +21,7 @@ import (
 	"github.com/komsit37/wl/pkg/wl/pipeline"
 	"github.com/komsit37/wl/pkg/wl/render"
 	"github.com/komsit37/wl/pkg/wl/source"
+	"github.com/komsit37/wl/pkg/wl/types"
 )
 
 // resolvePath expands a path that may be:
@@ -84,8 +85,9 @@ func main() {
 	}
 
 	rootCmd := &cobra.Command{
-		Use:   "wl [file|dir]",
-		Short: "Render a watchlist",
+		Use:     "wl [file|dir]",
+		Short:   "Render a watchlist",
+		Version: "0.2.0",
 		Args: func(cmd *cobra.Command, args []string) error {
 			// Allow running with no args when listing columns
 			listCols, _ := cmd.Flags().GetBool("list-cols")
@@ -101,6 +103,7 @@ func main() {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cmd.SilenceUsage = true
+			quoteMode := cmd.Name() == "quote"
 			// Resolve home directory for wl:
 			// 1) --config points to a file; its directory becomes WL home if not default
 			// 2) WL_HOME or Wl_HOME env var points to base directory
@@ -310,29 +313,54 @@ func main() {
 			// Source
 			var src source.Source
 			spec := any(nil)
-			switch flagSource {
-			case "yaml", "":
-				src = source.YAMLSource{}
-				// Determine spec path: CLI arg or config default or wlHome/watchlist
-				if len(args) == 1 {
-					spec = args[0]
-				} else {
-					def := cfg.DefaultWatchlist
-					if strings.TrimSpace(def) == "" {
-						def = filepath.Join(wlHome, "watchlist")
-					}
-					spec = resolvePath(def, wlHome)
+			if quoteMode {
+				syms := parseSymbols(args)
+				if len(syms) == 0 {
+					return errors.New("quote requires at least one symbol")
 				}
-			case "db":
-				return fmt.Errorf("db source not implemented: dsn=%s", flagDBDSN)
-			default:
-				return fmt.Errorf("unknown source: %s", flagSource)
+				items := make([]types.Item, 0, len(syms))
+				for _, sym := range syms {
+					items = append(items, types.Item{Sym: sym, Fields: map[string]any{}})
+				}
+				src = source.StaticSource{{Name: "quote", File: "", Group: []string{}, Items: items}}
+			} else {
+				switch flagSource {
+				case "yaml", "":
+					src = source.YAMLSource{}
+					// Determine spec path: CLI arg or config default or wlHome/watchlist
+					if len(args) == 1 {
+						spec = args[0]
+					} else {
+						def := cfg.DefaultWatchlist
+						if strings.TrimSpace(def) == "" {
+							def = filepath.Join(wlHome, "watchlist")
+						}
+						spec = resolvePath(def, wlHome)
+					}
+				case "db":
+					return fmt.Errorf("db source not implemented: dsn=%s", flagDBDSN)
+				default:
+					return fmt.Errorf("unknown source: %s", flagSource)
+				}
 			}
 
 			// Renderer
 			var rnd render.Renderer
+			var fetcher pipeline.Fetcher
 			switch flagOutput {
 			case "table", "":
+				rnd = render.NewTableRenderer()
+			case "json":
+				rnd = render.NewJSONRenderer()
+			case "syms":
+				if quoteMode {
+					return errors.New("quote output must be table or json")
+				}
+				rnd = render.NewSymsRenderer()
+			default:
+				return fmt.Errorf("unknown output: %s", flagOutput)
+			}
+			if flagOutput == "table" || flagOutput == "json" || flagOutput == "" {
 				opts := make([]yfgo.ClientOption, 0, 3)
 				if cacheDisabled {
 					opts = append(opts, yfgo.WithCacheDisabled())
@@ -348,14 +376,7 @@ func main() {
 						opts = append(opts, yfgo.WithDefaultCacheTTL(cacheTTL))
 					}
 				}
-				client := yfgo.NewClient(opts...)
-				rnd = render.NewTableRendererWithClient(client)
-			case "json":
-				rnd = render.NewJSONRenderer()
-			case "syms":
-				rnd = render.NewSymsRenderer()
-			default:
-				return fmt.Errorf("unknown output: %s", flagOutput)
+				fetcher = yfgo.NewClient(opts...)
 			}
 
 			// Filter
@@ -488,6 +509,9 @@ func main() {
 					}
 				}
 			}
+			if quoteMode && len(cols) == 0 {
+				cols = []string{"sym", "name", "price", "chg%"}
+			}
 
 			// Runner
 			termWidth := detectTerminalWidth()
@@ -495,6 +519,7 @@ func main() {
 				Source:   src,
 				Renderer: rnd,
 				Writer:   os.Stdout,
+				Fetcher:  fetcher,
 			}
 			return run.Execute(cmd.Context(), spec, pipeline.ExecuteOptions{
 				Columns:     cols,
@@ -508,28 +533,46 @@ func main() {
 			})
 		},
 	}
+	rootCmd.SetVersionTemplate("{{.Version}}\n")
 
-	rootCmd.Flags().StringVar(&flagSource, "source", "yaml", "data source: yaml|db")
-	rootCmd.Flags().StringVar(&flagDBDSN, "db-dsn", "", "database DSN for db source")
-	rootCmd.Flags().StringVarP(&flagOutput, "output", "o", "table", "output format: table|json|syms")
-	rootCmd.Flags().BoolVar(&flagNoColor, "no-color", false, "disable color output")
-	rootCmd.Flags().BoolVarP(&flagPretty, "pretty", "p", false, "pretty-print JSON output")
-	rootCmd.Flags().StringVarP(&flagCols, "cols", "c", "", "comma-separated columns to display")
-	rootCmd.Flags().StringVarP(&flagColSet, "col-set", "C", "", "comma-separated column sets: price,assetProfile,yaml")
-	rootCmd.Flags().StringVar(&flagConfigPath, "config", "", "path to config file (default: $WL_HOME/config.yaml or ~/.wl/config.yaml)")
-	rootCmd.Flags().StringVarP(&flagFilter, "filter", "f", "", "filter watchlists by name: substring (ci), name[,name...], glob, or /regex/")
-	rootCmd.Flags().BoolVar(&flagList, "list", false, "list watchlist names only")
-	rootCmd.Flags().BoolVarP(&flagListColumns, "list-cols", "l", false, "list available column names")
-	rootCmd.Flags().BoolVarP(&flagListColSets, "list-col-sets", "L", false, "list column sets in compact form (built-in + config)")
-	rootCmd.Flags().IntVar(&flagMaxColWidth, "max-col-width", 40, "max width per column before wrapping (characters)")
-	rootCmd.Flags().BoolVar(&flagCacheDisable, "cache-disable", false, "disable Yahoo Finance client caching")
-	rootCmd.Flags().DurationVar(&flagCacheTTL, "cache-ttl", 0, "override Yahoo Finance cache TTL (e.g. 2m); 0 keeps library default")
-	rootCmd.Flags().StringVar(&flagCacheDir, "cache-dir", "", "use a directory for persistent Yahoo Finance cache entries")
+	rootCmd.PersistentFlags().StringVar(&flagSource, "source", "yaml", "data source: yaml|db")
+	rootCmd.PersistentFlags().StringVar(&flagDBDSN, "db-dsn", "", "database DSN for db source")
+	rootCmd.PersistentFlags().StringVarP(&flagOutput, "output", "o", "table", "output format: table|json|syms")
+	rootCmd.PersistentFlags().BoolVar(&flagNoColor, "no-color", false, "disable color output")
+	rootCmd.PersistentFlags().BoolVarP(&flagPretty, "pretty", "p", false, "pretty-print JSON output")
+	rootCmd.PersistentFlags().StringVarP(&flagCols, "cols", "c", "", "comma-separated columns to display")
+	rootCmd.PersistentFlags().StringVarP(&flagColSet, "col-set", "C", "", "comma-separated column sets: price,assetProfile,yaml")
+	rootCmd.PersistentFlags().StringVar(&flagConfigPath, "config", "", "path to config file (default: $WL_HOME/config.yaml or ~/.wl/config.yaml)")
+	rootCmd.PersistentFlags().StringVarP(&flagFilter, "filter", "f", "", "filter watchlists by name: substring (ci), name[,name...], glob, or /regex/")
+	rootCmd.PersistentFlags().BoolVar(&flagList, "list", false, "list watchlist names only")
+	rootCmd.PersistentFlags().BoolVarP(&flagListColumns, "list-cols", "l", false, "list available column names")
+	rootCmd.PersistentFlags().BoolVarP(&flagListColSets, "list-col-sets", "L", false, "list column sets in compact form (built-in + config)")
+	rootCmd.PersistentFlags().IntVar(&flagMaxColWidth, "max-col-width", 40, "max width per column before wrapping (characters)")
+	rootCmd.PersistentFlags().BoolVar(&flagCacheDisable, "cache-disable", false, "disable Yahoo Finance client caching")
+	rootCmd.PersistentFlags().DurationVar(&flagCacheTTL, "cache-ttl", 0, "override Yahoo Finance cache TTL (e.g. 2m); 0 keeps library default")
+	rootCmd.PersistentFlags().StringVar(&flagCacheDir, "cache-dir", "", "use a directory for persistent Yahoo Finance cache entries")
 	// Sorting
-	rootCmd.Flags().StringVarP(&flagSortBy, "sort", "s", "", "sort rows by column (handles text, numbers, formatted values, and chg%)")
-	rootCmd.Flags().BoolVar(&flagSortDesc, "desc", false, "sort in descending order (default asc)")
+	rootCmd.PersistentFlags().StringVarP(&flagSortBy, "sort", "s", "", "sort rows by column (handles text, numbers, formatted values, and chg%)")
+	rootCmd.PersistentFlags().BoolVar(&flagSortDesc, "desc", false, "sort in descending order (default asc)")
 
+	rootCmd.AddCommand(&cobra.Command{Use: "quote SYMBOL [SYMBOL...]", Short: "Fetch quotes for symbols", RunE: rootCmd.RunE})
+	rootCmd.AddCommand(&cobra.Command{Use: "version", Short: "Print wl version", Args: cobra.NoArgs, Run: func(cmd *cobra.Command, _ []string) {
+		fmt.Fprintln(cmd.OutOrStdout(), rootCmd.Version)
+	}})
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
 	}
+}
+
+// parseSymbols accepts both comma-separated and space-separated symbols.
+func parseSymbols(args []string) []string {
+	var out []string
+	for _, arg := range args {
+		for _, part := range strings.Split(arg, ",") {
+			if sym := strings.TrimSpace(part); sym != "" {
+				out = append(out, sym)
+			}
+		}
+	}
+	return out
 }
