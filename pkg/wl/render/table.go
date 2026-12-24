@@ -127,14 +127,14 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 			cells[ri] = line
 		}
 
-		// Column configs: wrap text to MaxColWidth (default 40), no truncation.
+		// Column configs: wrap text at word boundaries to MaxColWidth (default 40), no truncation.
 		maxWidth := opts.MaxColWidth
 		if maxWidth <= 0 {
 			maxWidth = 40
 		}
 		cfgs := make([]table.ColumnConfig, 0, len(cols))
 		for i := range cols {
-			cfg := table.ColumnConfig{Number: i + 1, WidthMax: maxWidth}
+			cfg := table.ColumnConfig{Number: i + 1, WidthMax: maxWidth, WidthMaxEnforcer: text.WrapSoft}
 			// Respect explicit per-column alignment if provided in ColumnDef
 			if def, ok := columns.GetDef(cols[i]); ok {
 				switch def.Align {

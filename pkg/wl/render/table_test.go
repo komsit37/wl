@@ -103,3 +103,16 @@ func TestSortByYAMLColumn(t *testing.T) {
 		t.Fatalf("sort order %v, want %v", got, want)
 	}
 }
+
+func TestLongCellsWrapAtWords(t *testing.T) {
+	lists := []types.Watchlist{{Columns: []string{"note"}, Items: []types.Item{{Fields: map[string]any{"note": "President, CEO & Representative Director"}}}}}
+	var b bytes.Buffer
+	if err := NewTableRenderer().Render(&b, lists, RenderOptions{MaxColWidth: 20}); err != nil {
+		t.Fatal(err)
+	}
+	for _, word := range []string{"President,", "Representative"} {
+		if !strings.Contains(b.String(), word) {
+			t.Fatalf("word %q split across lines:\n%s", word, b.String())
+		}
+	}
+}
