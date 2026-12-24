@@ -44,7 +44,7 @@ base: sym
 
 ## Install
 
-- Go 1.21+
+- Go 1.26+ (`go` fetches the toolchain automatically when older)
 - Install the CLI:
 
 ```
