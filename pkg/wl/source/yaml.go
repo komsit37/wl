@@ -86,7 +86,7 @@ func (YAMLSource) Load(ctx context.Context, spec any) ([]types.Watchlist, error)
 	}
 	lists, err := parseYAML(data)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	// If a list has no name, use the file name as a fallback.
 	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
@@ -145,6 +145,7 @@ func parseYAML(data []byte) ([]types.Watchlist, error) {
 
 	// Traverse to produce lists.
 	var lists []types.Watchlist
+	var itemErr error
 	// Accumulate path of group names.
 	var walk func(node any, path []string)
 	walk = func(node any, path []string) {
@@ -157,6 +158,9 @@ func parseYAML(data []byte) ([]types.Watchlist, error) {
 			for _, e := range n {
 				if isLeaf(e) {
 					it := toItem(e)
+					if err := checkItem(it, e, path); err != nil && itemErr == nil {
+						itemErr = err
+					}
 					leafItems = append(leafItems, it)
 				}
 			}
@@ -195,18 +199,45 @@ func parseYAML(data []byte) ([]types.Watchlist, error) {
 			}
 			// Single leaf at map level
 			if isLeaf(n) {
+				it := toItem(n)
+				if err := checkItem(it, n, path); err != nil && itemErr == nil {
+					itemErr = err
+				}
 				lists = append(lists, types.Watchlist{
 					Name:    deriveName(path),
 					Group:   append([]string{}, path...),
 					Columns: append([]string(nil), explicitCols...),
-					Items:   []types.Item{toItem(n)},
+					Items:   []types.Item{it},
 				})
 			}
 		}
 	}
 
 	walk(wlNode, nil)
+	if itemErr != nil {
+		return nil, itemErr
+	}
 	return lists, nil
+}
+
+// checkItem rejects an entry without a symbol: it is almost always a group
+// whose "watchlist" key is misspelled, which would otherwise render as a
+// blank row and drop the group's symbols.
+func checkItem(it types.Item, node any, path []string) error {
+	if strings.TrimSpace(it.Sym) != "" {
+		return nil
+	}
+	m, _ := node.(map[string]any)
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	where := "top level"
+	if len(path) > 0 {
+		where = "group " + strings.Join(path, "/")
+	}
+	return fmt.Errorf("entry without sym in %s (keys: %s); a group needs a 'watchlist' key", where, strings.Join(keys, ", "))
 }
 
 func toStringSlice(v any) []string {
