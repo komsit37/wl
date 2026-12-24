@@ -196,7 +196,7 @@ func registerMeta() {
 	RegisterDef(ColumnDef{Key: "atl", Module: yfgo.ModuleSummaryDetail, Path: "summaryDetail.allTimeLow.fmt"})
 	RegisterDef(ColumnDef{Key: "ex_div", Module: yfgo.ModuleSummaryDetail, Path: "summaryDetail.exDividendDate.fmt"})
 	RegisterDef(ColumnDef{Key: "5y_avg_div_yield", Module: yfgo.ModuleSummaryDetail, Path: "summaryDetail.fiveYearAvgDividendYield.fmt"})
-	RegisterDef(ColumnDef{Key: "ccy", Module: yfgo.ModuleSummaryDetail, Path: "summaryDetail.currency.fmt"})
+	RegisterDef(ColumnDef{Key: "ccy", Module: yfgo.ModuleSummaryDetail, Path: "summaryDetail.currency|price.currency"}) // plain string, not a {raw,fmt} object
 }
 
 func init() {
