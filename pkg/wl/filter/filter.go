@@ -53,10 +53,6 @@ type Always bool
 
 func (a Always) Match(string) bool { return bool(a) }
 
-type Exact struct{ value string }
-
-func (e Exact) Match(name string) bool { return name == e.value }
-
 type ExactSet struct{ set map[string]struct{} }
 
 func (e ExactSet) Match(name string) bool {
@@ -76,8 +72,7 @@ type Regex struct{ re *regexp.Regexp }
 func (r Regex) Match(name string) bool { return r.re.MatchString(name) }
 
 // String provides a human-readable representation useful for logs/errors.
-func (g Glob) String() string  { return fmt.Sprintf("glob:%s", g.pattern) }
-func (e Exact) String() string { return fmt.Sprintf("exact:%s", e.value) }
+func (g Glob) String() string { return fmt.Sprintf("glob:%s", g.pattern) }
 
 // SubstrCI matches if name contains needle, case-insensitively.
 type SubstrCI struct{ needle string }

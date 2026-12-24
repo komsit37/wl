@@ -414,12 +414,11 @@ func main() {
 				// Build a tree from filtered watchlist names split by '/'
 				type node struct {
 					children map[string]*node
-					terminal bool
 				}
 				root := &node{children: map[string]*node{}}
 				addPath := func(parts []string) {
 					cur := root
-					for i, p := range parts {
+					for _, p := range parts {
 						if strings.TrimSpace(p) == "" {
 							continue
 						}
@@ -432,9 +431,6 @@ func main() {
 							cur.children[p] = child
 						}
 						cur = child
-						if i == len(parts)-1 {
-							cur.terminal = true
-						}
 					}
 				}
 				for _, wl := range lists {
@@ -455,8 +451,7 @@ func main() {
 						keys = append(keys, k)
 					}
 					sort.Strings(keys)
-					for i, k := range keys {
-						_ = i // order already set by sort
+					for _, k := range keys {
 						lw.AppendItem(render.TermSafe(strings.ToUpper(k)))
 						child := n.children[k]
 						if len(child.children) > 0 {
@@ -467,7 +462,6 @@ func main() {
 					}
 				}
 				walk(nil, root)
-				_ = list.List{} // ensure package object referenced (example parity)
 				_ = lw.Render()
 				return nil
 			}
