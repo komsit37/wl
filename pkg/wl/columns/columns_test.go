@@ -38,6 +38,10 @@ func TestRenderCEOPicksChiefExecutive(t *testing.T) {
 		{"CEO beats president", officers("President", "Chairman & CEO"), "B — Chairman & CEO"},
 		{"president", officers("Executive Vice-President", "President & Representative Director"), "B — President & Representative Director"},
 		{"rep director", officers("Chief Risk Officer", "Representative Director"), "B — Representative Director"},
+		{"group CEO is not the head", officers("President & Representative Director", "Senior Managing Executive Officer & Group CEO, Energy Group"), "A — President & Representative Director"},
+		{"deputy CEO", officers("Representative Director & Chairman", "Deputy CEO"), "A — Representative Director & Chairman"},
+		{"CEO of a unit", officers("Executive VP & CEO of Commercial Business", "Chairman & CEO"), "B — Chairman & CEO"},
+		{"qualified CEO beats nothing", officers("Chief Financial Officer", "Group CEO"), "B — Group CEO"},
 		{"officer is not CEO", officers("Chief Financial Officer", "Chief Executive Officer"), "B — Chief Executive Officer"},
 	}
 	for _, tc := range cases {

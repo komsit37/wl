@@ -560,7 +560,7 @@ func renderCEO(ctx CellContext) string {
 	}
 	// Pick the officer with the strongest chief-executive title; fall back to
 	// the first officer (its title is shown, so the fallback is visible).
-	bestIdx, bestRank := 0, 3
+	bestIdx, bestRank := 0, 4
 	for i, elem := range arr {
 		m, ok := elem.(map[string]any)
 		if !ok {
@@ -607,24 +607,30 @@ func renderCEO(ctx CellContext) string {
 
 var (
 	ceoRx           = regexp.MustCompile(`(?i)\bCEO\b|\bchief executive officer\b`)
+	qualifiedCEORx  = regexp.MustCompile(`(?i)\b(deputy|vice|group|co|division|divisional|regional|segment|business|company)[\s-]+(CEO|chief executive officer)\b|\b(CEO|chief executive officer)\s+(of|for)\b`)
 	vicePresidentRx = regexp.MustCompile(`(?i)\bvice[\s-]*president\b`)
 	presidentRx     = regexp.MustCompile(`(?i)\bpresident\b`)
 	repDirectorRx   = regexp.MustCompile(`(?i)\brepresentative director\b`)
 )
 
 // ceoTitleRank ranks chief-executive titles, strongest first (0 = CEO,
-// 1 = president, 2 = representative director, 3 = none). Whole words only:
-// a "Senior Vice President" is not a president and an "Officer" is not a CEO.
+// 1 = president, 2 = representative director, 3 = a qualified CEO such as
+// "Deputy CEO" or "Group CEO, Energy" or "CEO of Commercial Business",
+// 4 = none). Whole words only: a "Senior Vice President" is not a president
+// and an "Officer" is not a CEO.
 func ceoTitleRank(title string) int {
+	unqualified := qualifiedCEORx.ReplaceAllString(title, "")
 	switch {
-	case ceoRx.MatchString(title):
+	case ceoRx.MatchString(unqualified):
 		return 0
 	case presidentRx.MatchString(vicePresidentRx.ReplaceAllString(title, "")):
 		return 1
 	case repDirectorRx.MatchString(title):
 		return 2
+	case ceoRx.MatchString(title):
+		return 3
 	}
-	return 3
+	return 4
 }
 
 func filterNonEmpty(parts []string) []string {
