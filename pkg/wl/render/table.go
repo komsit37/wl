@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/jedib0t/go-pretty/v6/text"
@@ -39,7 +40,7 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 
 		var nameLine string
 		if multi && strings.TrimSpace(list.Name) != "" {
-			nameLine = strings.ToUpper(list.Name)
+			nameLine = TermSafe(strings.ToUpper(list.Name))
 			if opts.Color {
 				nameLine = text.Bold.Sprint(nameLine)
 			}
@@ -59,7 +60,7 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 		// Column header row
 		hdr := make(table.Row, len(cols))
 		for i, c := range cols {
-			hdr[i] = strings.ToUpper(c)
+			hdr[i] = TermSafe(strings.ToUpper(c))
 		}
 		tw.AppendHeader(hdr)
 
@@ -150,6 +151,7 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 				} else {
 					val = strings.TrimSpace(renderFromRaw(key, it, m))
 				}
+				val = TermSafe(val)
 				line[ci] = val
 				if val != "" {
 					if _, ok := parseFormattedNumber(val); ok {
@@ -327,6 +329,27 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 }
 
 var ansiColorRx = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// TermSafe makes text from YAML files or Yahoo responses safe to print on a
+// terminal: control characters (ESC, BEL, CR, C1 controls...) could otherwise
+// move the cursor, clear the screen or set the window title. Newlines stay,
+// so multi-line cells still wrap; tabs become spaces.
+func TermSafe(s string) string {
+	if strings.IndexFunc(s, isUnsafeControl) < 0 {
+		return s
+	}
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t':
+			return ' '
+		case isUnsafeControl(r):
+			return '\uFFFD'
+		}
+		return r
+	}, s)
+}
+
+func isUnsafeControl(r rune) bool { return r != '\n' && unicode.IsControl(r) }
 
 func visibleWidth(s string) int {
 	if s == "" {

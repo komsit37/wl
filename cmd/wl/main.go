@@ -441,7 +441,7 @@ func main() {
 					sort.Strings(keys)
 					for i, k := range keys {
 						_ = i // order already set by sort
-						lw.AppendItem(strings.ToUpper(k))
+						lw.AppendItem(render.TermSafe(strings.ToUpper(k)))
 						child := n.children[k]
 						if len(child.children) > 0 {
 							lw.Indent()
