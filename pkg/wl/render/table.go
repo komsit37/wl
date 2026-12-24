@@ -39,11 +39,19 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 
 		var nameLine string
 		if multi && strings.TrimSpace(list.Name) != "" {
-			nameLine = text.Bold.Sprint(strings.ToUpper(list.Name))
+			nameLine = strings.ToUpper(list.Name)
+			if opts.Color {
+				nameLine = text.Bold.Sprint(nameLine)
+			}
 		}
 
+		// Same layout with or without color; --no-color drops every ANSI code.
+		style := table.StyleColoredDark
+		if !opts.Color {
+			style.Color = table.ColorOptions{}
+		}
 		tw := table.NewWriter()
-		tw.SetStyle(table.StyleColoredDark)
+		tw.SetStyle(style)
 		tw.Style().Options.DrawBorder = false
 		tw.Style().Options.SeparateRows = false
 		tw.Style().Options.SeparateColumns = false
