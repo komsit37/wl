@@ -98,7 +98,7 @@ Flags:
       --config string       path to config file (default: $WL_HOME/config.yaml or ~/.wl/config.yaml)
       --cache-disable       disable Yahoo Finance client caching
       --cache-dir string    use a directory for persistent Yahoo Finance cache entries
-      --cache-ttl duration  override Yahoo Finance cache TTL (e.g. 2m); 0 keeps library default
+      --cache-ttl duration  override Yahoo Finance cache TTL, > 0 (e.g. 2m); unset keeps cache.ttl or the library default
       --db-dsn string       database DSN for db source
   -f, --filter string       filter watchlists by name: substring (ci), name[,name...], glob, or /regex/
   -h, --help                help for wl

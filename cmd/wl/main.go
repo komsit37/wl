@@ -340,7 +340,7 @@ func main() {
 						spec = resolvePath(def, wlHome)
 					}
 				case "db":
-					return fmt.Errorf("db source not implemented: dsn=%s", flagDBDSN)
+					return errors.New("db source not implemented") // never echo the DSN: it may hold a password
 				default:
 					return fmt.Errorf("unknown source: %s", flagSource)
 				}
@@ -552,7 +552,7 @@ func main() {
 	rootCmd.PersistentFlags().BoolVarP(&flagListColSets, "list-col-sets", "L", false, "list column sets in compact form (built-in + config)")
 	rootCmd.PersistentFlags().IntVar(&flagMaxColWidth, "max-col-width", 40, "max width per column before wrapping (characters)")
 	rootCmd.PersistentFlags().BoolVar(&flagCacheDisable, "cache-disable", false, "disable Yahoo Finance client caching")
-	rootCmd.PersistentFlags().DurationVar(&flagCacheTTL, "cache-ttl", 0, "override Yahoo Finance cache TTL (e.g. 2m); 0 keeps library default")
+	rootCmd.PersistentFlags().DurationVar(&flagCacheTTL, "cache-ttl", 0, "override Yahoo Finance cache TTL, > 0 (e.g. 2m); unset keeps cache.ttl or the library default")
 	rootCmd.PersistentFlags().StringVar(&flagCacheDir, "cache-dir", "", "use a directory for persistent Yahoo Finance cache entries")
 	// Sorting
 	rootCmd.PersistentFlags().StringVarP(&flagSortBy, "sort", "s", "", "sort rows by column (handles text, numbers, formatted values, and chg%)")
