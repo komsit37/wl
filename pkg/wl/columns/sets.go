@@ -1,13 +1,18 @@
 package columns
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
-// Sets defines named column groups that expand into lists of columns.
-// It is initialized from ColumnDef so that each Yahoo module has a set.
-// User config can merge/override in cmd/wl/main.go.
-var Sets = map[string][]string{}
+// sets holds named column groups that expand into lists of columns, keyed by
+// lower-cased name: set names are case-insensitive, because the config loader
+// (viper) lower-cases every map key it reads. It is initialized from ColumnDef
+// so that each Yahoo module has a set; user config adds or overrides sets via
+// SetColumnSet.
+var sets = map[string][]string{}
 
-// BuildDefaultSetsFromDefs populates Sets with one set per module from ColumnDef.
+// BuildDefaultSetsFromDefs populates the sets with one set per module from ColumnDef.
 // Excludes the "base" group (non-Yahoo backed fields like sym/name unless mapped).
 func BuildDefaultSetsFromDefs() {
 	groups := AvailableByModule()
@@ -16,9 +21,20 @@ func BuildDefaultSetsFromDefs() {
 		if name == "base" { // skip base group
 			continue
 		}
-		out[name] = append([]string(nil), cols...)
+		out[strings.ToLower(name)] = append([]string(nil), cols...)
 	}
-	Sets = out
+	sets = out
+}
+
+// SetColumnSet adds or replaces the named set (case-insensitive).
+func SetColumnSet(name string, cols []string) {
+	sets[strings.ToLower(strings.TrimSpace(name))] = append([]string(nil), cols...)
+}
+
+// LookupSet returns the columns of the named set (case-insensitive).
+func LookupSet(name string) ([]string, bool) {
+	cols, ok := sets[strings.ToLower(strings.TrimSpace(name))]
+	return cols, ok
 }
 
 // ExpandSets returns the union of columns for the given set names.
@@ -34,14 +50,14 @@ func ExpandSets(setNames []string) ([]string, error) {
 		}
 		// Special dynamic set: "yaml" expands later based on items.
 		// We pass the token through so downstream can expand per-list.
-		if name == "yaml" {
-			if _, ok := seen[name]; !ok {
-				seen[name] = struct{}{}
-				out = append(out, name)
+		if strings.EqualFold(name, "yaml") {
+			if _, ok := seen["yaml"]; !ok {
+				seen["yaml"] = struct{}{}
+				out = append(out, "yaml")
 			}
 			continue
 		}
-		cols, ok := Sets[name]
+		cols, ok := LookupSet(name)
 		if !ok {
 			// Unknown set is an error; surface clear message to caller.
 			return nil, &UnknownSetError{Name: name, Available: availableSets()}
@@ -68,10 +84,10 @@ func (e *UnknownSetError) Error() string {
 }
 
 func availableSets() []string {
-	keys := make([]string, 0, len(Sets))
-	for k := range Sets {
+	keys := make([]string, 0, len(sets))
+	for k := range sets {
 		keys = append(keys, k)
 	}
-	// keep natural map order sufficient; no sorting dependency here
+	sort.Strings(keys)
 	return keys
 }

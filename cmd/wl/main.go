@@ -164,7 +164,7 @@ func main() {
 					if v == nil {
 						continue
 					}
-					columns.Sets[k] = append([]string(nil), v...)
+					columns.SetColumnSet(k, v)
 				}
 			}
 			// List available columns grouped by YF module (from registry)
@@ -242,7 +242,8 @@ func main() {
 			// List column sets (built-in + config) in compact format and exit
 			if flagListColSets {
 				// Determine module sets vs custom sets (from config.yaml)
-				moduleNames := map[string]bool{"price": true, "assetProfile": true, "financialData": true, "summaryDetail": true}
+				// Set names are case-insensitive; config keys arrive lower-cased.
+				moduleNames := map[string]bool{"price": true, "assetprofile": true, "financialdata": true, "summarydetail": true}
 				// Accent set name unless --no-color
 				setStart, setEnd := "", ""
 				if !flagNoColor {
@@ -275,7 +276,7 @@ func main() {
 				order := []string{"price", "assetProfile", "financialData", "summaryDetail"}
 				printedModule := false
 				for _, name := range order {
-					if cols, ok := columns.Sets[name]; ok && len(cols) > 0 {
+					if cols, ok := columns.LookupSet(name); ok && len(cols) > 0 {
 						if !printedModule {
 							fmt.Fprintf(os.Stdout, "%sMODULE SETS%s\n", setStart, setEnd)
 							printedModule = true
@@ -288,7 +289,7 @@ func main() {
 				// Print in name-sorted order
 				customKeys := make([]string, 0, len(cfg.ColumnSets))
 				for k := range cfg.ColumnSets {
-					if !moduleNames[k] {
+					if !moduleNames[strings.ToLower(k)] {
 						customKeys = append(customKeys, k)
 					}
 				}
@@ -300,7 +301,8 @@ func main() {
 					fmt.Fprintf(os.Stdout, "%sCUSTOM SETS%s\n", setStart, setEnd)
 				}
 				for _, name := range customKeys {
-					renderSet(name, columns.Sets[name])
+					cols, _ := columns.LookupSet(name)
+					renderSet(name, cols)
 				}
 				// Mention special dynamic sets
 				if printedModule || len(customKeys) > 0 {
