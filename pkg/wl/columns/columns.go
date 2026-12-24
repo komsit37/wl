@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -557,21 +558,18 @@ func renderCEO(ctx CellContext) string {
 	if !ok || len(arr) == 0 {
 		return ""
 	}
-	bestIdx := -1
+	// Pick the officer with the strongest chief-executive title; fall back to
+	// the first officer (its title is shown, so the fallback is visible).
+	bestIdx, bestRank := 0, 3
 	for i, elem := range arr {
 		m, ok := elem.(map[string]any)
 		if !ok {
 			continue
 		}
 		title, _ := m["title"].(string)
-		lt := strings.ToLower(title)
-		if strings.Contains(lt, "ceo") || strings.Contains(lt, "president") || strings.Contains(lt, "representative director") {
-			bestIdx = i
-			break
+		if rank := ceoTitleRank(title); rank < bestRank {
+			bestIdx, bestRank = i, rank
 		}
-	}
-	if bestIdx == -1 {
-		bestIdx = 0
 	}
 	o, ok := arr[bestIdx].(map[string]any)
 	if !ok {
@@ -605,6 +603,28 @@ func renderCEO(ctx CellContext) string {
 		base = strings.TrimSpace(base + " — " + title)
 	}
 	return base + ageStr
+}
+
+var (
+	ceoRx           = regexp.MustCompile(`(?i)\bCEO\b|\bchief executive officer\b`)
+	vicePresidentRx = regexp.MustCompile(`(?i)\bvice[\s-]*president\b`)
+	presidentRx     = regexp.MustCompile(`(?i)\bpresident\b`)
+	repDirectorRx   = regexp.MustCompile(`(?i)\brepresentative director\b`)
+)
+
+// ceoTitleRank ranks chief-executive titles, strongest first (0 = CEO,
+// 1 = president, 2 = representative director, 3 = none). Whole words only:
+// a "Senior Vice President" is not a president and an "Officer" is not a CEO.
+func ceoTitleRank(title string) int {
+	switch {
+	case ceoRx.MatchString(title):
+		return 0
+	case presidentRx.MatchString(vicePresidentRx.ReplaceAllString(title, "")):
+		return 1
+	case repDirectorRx.MatchString(title):
+		return 2
+	}
+	return 3
 }
 
 func filterNonEmpty(parts []string) []string {
