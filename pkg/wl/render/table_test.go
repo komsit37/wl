@@ -40,7 +40,7 @@ func TestTableStripsTerminalControls(t *testing.T) {
 	if strings.ContainsAny(out, "\x1b\a\r\u009b\t") {
 		t.Fatalf("control characters reached the terminal: %q", out)
 	}
-	if !strings.Contains(out, "a\uFFFD[31mred\uFFFD\uFFFD2J z") {
+	if !strings.Contains(out, "a\uFFFD[31mred\uFFFD2J z") {
 		t.Fatalf("note not sanitized as expected: %q", out)
 	}
 	if got := TermSafe("line1\nline2"); got != "line1\nline2" {
@@ -51,14 +51,15 @@ func TestTableStripsTerminalControls(t *testing.T) {
 func TestParseFormattedNumber(t *testing.T) {
 	nums := map[string]float64{
 		"2,310.50": 2310.5, "-1.23%": -1.23, "1.2B": 1.2e9, "38.57T": 38.57e12, "4.37k": 4370,
-		"$1,234.56": 1234.56, "¥1,850": 1850, "(5.6)": -5.6, "+3%": 3, "1.5e+07": 1.5e7, ".5": 0.5, "1850": 1850,
+		"$1,234.56": 1234.56, "¥1,850": 1850, "￥1,850": 1850, "1,850円": 1850, "12.5x": 12.5, "15x": 15,
+		"12€": 12, "A$5": 5, "US$3": 3, "1.2bn": 1.2e9, "~1.2B": 1.2e9, "3mn": 3e6, "(5.6)": -5.6, "+3%": 3, "1.5e+07": 1.5e7, ".5": 0.5, "1850": 1850,
 	}
 	for in, want := range nums {
 		if got, ok := parseFormattedNumber(in); !ok || got != want {
 			t.Errorf("%q = %v, %v; want %v", in, got, ok, want)
 		}
 	}
-	for _, in := range []string{"up 12%", "Sony 2025", "2026-11-12", "Q3", "Inf", "NaN", "-", "", "1,23", "core"} {
+	for _, in := range []string{"up 12%", "Sony 2025", "2026-11-12", "Q3", "Inf", "NaN", "-", "", "1,23", "core", "x", "円", "N/A", "∞", "5 years"} {
 		if got, ok := parseFormattedNumber(in); ok {
 			t.Errorf("%q parsed as number %v", in, got)
 		}
@@ -114,5 +115,24 @@ func TestLongCellsWrapAtWords(t *testing.T) {
 		if !strings.Contains(b.String(), word) {
 			t.Fatalf("word %q split across lines:\n%s", word, b.String())
 		}
+	}
+}
+
+func TestTermSafeDropsCR(t *testing.T) {
+	if got := TermSafe("a\r\nb"); got != "a\nb" {
+		t.Fatalf("CRLF: %q", got)
+	}
+}
+
+func TestMultiLineCellsKeepLineBreaksWhenWrapped(t *testing.T) {
+	note := "line one\nline two which is quite a bit longer than twenty"
+	lists := []types.Watchlist{{Columns: []string{"note"}, Items: []types.Item{{Fields: map[string]any{"note": note}}}}}
+	var b bytes.Buffer
+	if err := NewTableRenderer().Render(&b, lists, RenderOptions{MaxColWidth: 20}); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(b.String(), "\n")
+	if len(lines) < 3 || strings.TrimSpace(lines[1]) != "line one" {
+		t.Fatalf("first note line merged with the next:\n%s", b.String())
 	}
 }

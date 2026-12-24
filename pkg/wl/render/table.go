@@ -134,7 +134,7 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 		}
 		cfgs := make([]table.ColumnConfig, 0, len(cols))
 		for i := range cols {
-			cfg := table.ColumnConfig{Number: i + 1, WidthMax: maxWidth, WidthMaxEnforcer: text.WrapSoft}
+			cfg := table.ColumnConfig{Number: i + 1, WidthMax: maxWidth, WidthMaxEnforcer: wrapSoftLines}
 			// Respect explicit per-column alignment if provided in ColumnDef
 			if def, ok := columns.GetDef(cols[i]); ok {
 				switch def.Align {
@@ -291,6 +291,17 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 	return nil
 }
 
+// wrapSoftLines wraps each line of a cell at word boundaries. go-pretty's
+// WrapSoft alone joins the lines of a paragraph it has to wrap, which would
+// merge the lines of a multi-line YAML note or Yahoo summary.
+func wrapSoftLines(s string, maxLen int) string {
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		lines[i] = text.WrapSoft(line, maxLen)
+	}
+	return strings.Join(lines, "\n")
+}
+
 var ansiColorRx = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 // TermSafe makes text from YAML files or Yahoo responses safe to print on a
@@ -305,6 +316,8 @@ func TermSafe(s string) string {
 		switch {
 		case r == '\t':
 			return ' '
+		case r == '\r':
+			return -1 // CRLF line ends: keep the \n only
 		case isUnsafeControl(r):
 			return '\uFFFD'
 		}
@@ -478,13 +491,14 @@ func parseFloatStrict(s string) (float64, error) {
 }
 
 // formattedNumberRx matches a whole cell that is one number as Yahoo or a
-// YAML file formats it: optional sign and currency symbol, digits with
-// optional thousands commas and decimals, an optional K/M/B/T multiplier and
-// an optional percent sign ("$1,234.56", "1.2B", "-3.4%", "4.37k").
-var formattedNumberRx = regexp.MustCompile(`^([+-])?[$¥€£]?([+-])?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)([KMBTkmbt])?%?$`)
+// YAML file formats it: optional "~", sign and currency ("$", "¥", "￥", "€",
+// "£", "A$", "US$"), digits with optional thousands commas and decimals, an
+// optional multiplier (K/M/B/T, bn, mn) and an optional unit (%, x, 円, €).
+// Examples: "$1,234.56", "1.2B", "-3.4%", "4.37k", "12.5x", "1,850円", "~1.2bn".
+var formattedNumberRx = regexp.MustCompile(`^~?([+-])?(?:[A-Z]{0,2}[$]|[¥￥€£])?([+-])?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(bn|mn|[KMBTkmbt])?(?:%|x|円|€)?$`)
 
 // parseFormattedNumber parses a cell that is a single formatted number, such
-// as "$1,234.56", "1.2B", "-3.4%" or "(5.6)". Text that merely contains digits
+// as "$1,234.56", "1.2B", "-3.4%", "12.5x" or "(5.6)". Text that merely contains digits
 // ("up 12%", "Sony 2025", a date) is not a number. Percent values stay in
 // percent units (5.3% => 5.3).
 func parseFormattedNumber(s string) (float64, bool) {
@@ -515,9 +529,9 @@ func parseFormattedNumber(s string) (float64, bool) {
 	switch g[4] {
 	case "K", "k":
 		f *= 1e3
-	case "M", "m":
+	case "M", "m", "mn":
 		f *= 1e6
-	case "B", "b":
+	case "B", "b", "bn":
 		f *= 1e9
 	case "T", "t":
 		f *= 1e12
