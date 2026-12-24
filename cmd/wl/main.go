@@ -47,6 +47,33 @@ func resolvePath(p string, baseDir string) string {
 	return filepath.Join(baseDir, p)
 }
 
+// resolveConfig returns WL home and the config file path:
+//  1. --config names a file, which must exist; its directory is WL home,
+//  2. else $WL_HOME (or Wl_HOME),
+//  3. else ~/.wl; the config is then <home>/config.yaml and optional.
+func resolveConfig(flagConfigPath string) (wlHome, cfgPath string, err error) {
+	if p := strings.TrimSpace(flagConfigPath); p != "" {
+		p = resolvePath(p, "")
+		st, err := os.Stat(p)
+		if err != nil {
+			return "", "", fmt.Errorf("load config: %w", err)
+		}
+		if st.IsDir() {
+			return "", "", fmt.Errorf("load config: %s is a directory", p)
+		}
+		return filepath.Dir(p), p, nil
+	}
+	wlHome = os.Getenv("WL_HOME")
+	if wlHome == "" {
+		wlHome = os.Getenv("Wl_HOME")
+	}
+	if wlHome == "" {
+		userHome, _ := os.UserHomeDir()
+		wlHome = filepath.Join(userHome, ".wl")
+	}
+	return wlHome, filepath.Join(wlHome, "config.yaml"), nil
+}
+
 func main() {
 	var (
 		flagSource       string
@@ -104,29 +131,16 @@ func main() {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cmd.SilenceUsage = true
 			quoteMode := cmd.Name() == "quote"
-			// Resolve home directory for wl:
-			// 1) --config points to a file; its directory becomes WL home if not default
-			// 2) WL_HOME or Wl_HOME env var points to base directory
-			// 3) default: ~/.wl
-			wlHome := os.Getenv("WL_HOME")
-			if wlHome == "" {
-				wlHome = os.Getenv("Wl_HOME")
-			}
-			if wlHome == "" {
-				userHome, _ := os.UserHomeDir()
-				wlHome = filepath.Join(userHome, ".wl")
+			wlHome, cfgPath, err := resolveConfig(flagConfigPath)
+			if err != nil {
+				return err
 			}
 
 			// Configure Viper
 			vp := viper.New()
 			vp.SetConfigType("yaml")
-			// If --config specified, use it; otherwise use wlHome/config.yaml
-			cfgPath := flagConfigPath
-			if strings.TrimSpace(cfgPath) == "" {
-				cfgPath = filepath.Join(wlHome, "config.yaml")
-			}
 			vp.SetConfigFile(cfgPath)
-			// Read config only if the file exists; otherwise silently ignore
+			// The default config is optional; an explicit --config was checked above.
 			if st, err := os.Stat(cfgPath); err == nil && !st.IsDir() {
 				if err := vp.ReadInConfig(); err != nil {
 					return fmt.Errorf("load config: %w", err)

@@ -20,3 +20,6 @@ coverage.out
 
 .gocache/
 .gopath/
+
+# Sample cache (samples/config.yaml: cache.dir ./cache resolves next to the config)
+/samples/cache/
