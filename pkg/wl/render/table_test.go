@@ -47,3 +47,59 @@ func TestTableStripsTerminalControls(t *testing.T) {
 		t.Fatalf("newlines must survive for multi-line cells: %q", got)
 	}
 }
+
+func TestParseFormattedNumber(t *testing.T) {
+	nums := map[string]float64{
+		"2,310.50": 2310.5, "-1.23%": -1.23, "1.2B": 1.2e9, "38.57T": 38.57e12, "4.37k": 4370,
+		"$1,234.56": 1234.56, "¥1,850": 1850, "(5.6)": -5.6, "+3%": 3, "1.5e+07": 1.5e7, ".5": 0.5, "1850": 1850,
+	}
+	for in, want := range nums {
+		if got, ok := parseFormattedNumber(in); !ok || got != want {
+			t.Errorf("%q = %v, %v; want %v", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"up 12%", "Sony 2025", "2026-11-12", "Q3", "Inf", "NaN", "-", "", "1,23", "core"} {
+		if got, ok := parseFormattedNumber(in); ok {
+			t.Errorf("%q parsed as number %v", in, got)
+		}
+	}
+}
+
+func TestSortLessIsTransitiveOverMixedValues(t *testing.T) {
+	// "2" < "10" numerically, but "10" < "1x" < "2" as text: mixing the two
+	// comparisons made a cycle. Numbers sort before text in both directions.
+	keys := map[string]sortKey{
+		"2": {disp: "2", num: 2, hasNum: true}, "10": {disp: "10", num: 10, hasNum: true},
+		"1x": {disp: "1x"}, "abc": {disp: "abc"}, "": {missing: true},
+	}
+	order := func(desc bool, names ...string) {
+		t.Helper()
+		for i := 0; i < len(names); i++ {
+			for j := 0; j < len(names); j++ {
+				if got, want := sortLess(keys[names[i]], keys[names[j]], desc), i < j; got != want {
+					t.Errorf("desc=%v: less(%q, %q) = %v, want %v", desc, names[i], names[j], got, want)
+				}
+			}
+		}
+	}
+	order(false, "2", "10", "1x", "abc", "")
+	order(true, "10", "2", "abc", "1x", "")
+}
+
+func TestSortByYAMLColumn(t *testing.T) {
+	items := []types.Item{
+		{Sym: "A", Fields: map[string]any{"cost": "n/a"}},
+		{Sym: "B", Fields: map[string]any{"cost": 1850}},
+		{Sym: "C", Fields: map[string]any{}},
+		{Sym: "D", Fields: map[string]any{"cost": 200}},
+	}
+	var b bytes.Buffer
+	lists := []types.Watchlist{{Columns: []string{"sym"}, Items: items}}
+	if err := NewTableRenderer().Render(&b, lists, RenderOptions{SortBy: "cost", SortDesc: true}); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Fields(b.String())
+	if want := []string{"SYM", "B", "D", "A", "C"}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("sort order %v, want %v", got, want)
+	}
+}

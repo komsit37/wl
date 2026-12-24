@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"io"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -69,12 +70,9 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 
 		// Compute sort keys from data supplied by the pipeline.
 		type rowData struct {
-			it       types.Item
-			raw      map[string]any
-			dispSort string
-			numSort  float64
-			hasNum   bool
-			missing  bool
+			it      types.Item
+			raw     map[string]any
+			sortKey sortKey
 		}
 
 		rows := make([]rowData, 0, len(list.Items))
@@ -82,7 +80,7 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 			m := it.Raw
 			rd := rowData{it: it, raw: m}
 			if strings.TrimSpace(opts.SortBy) != "" {
-				rd.dispSort, rd.numSort, rd.hasNum, rd.missing = computeSortKey(opts.SortBy, it, m)
+				rd.sortKey = computeSortKey(opts.SortBy, it, m)
 			}
 			rows = append(rows, rd)
 		}
@@ -90,42 +88,7 @@ func (r *TableRenderer) Render(w io.Writer, lists []types.Watchlist, opts Render
 		// Sort if requested
 		if strings.TrimSpace(opts.SortBy) != "" {
 			sort.SliceStable(rows, func(i, j int) bool {
-				a, b := rows[i], rows[j]
-				// Missing values sort last
-				if a.missing && b.missing {
-					return false
-				}
-				if a.missing {
-					return false
-				}
-				if b.missing {
-					return true
-				}
-				// Numeric compare when both numeric
-				if a.hasNum && b.hasNum {
-					if opts.SortDesc {
-						if a.numSort == b.numSort {
-							return strings.Compare(a.dispSort, b.dispSort) > 0
-						}
-						return a.numSort > b.numSort
-					}
-					if a.numSort == b.numSort {
-						return strings.Compare(a.dispSort, b.dispSort) < 0
-					}
-					return a.numSort < b.numSort
-				}
-				// Fallback to case-insensitive lexicographic compare
-				ad, bd := strings.ToLower(a.dispSort), strings.ToLower(b.dispSort)
-				if opts.SortDesc {
-					if ad == bd {
-						return a.dispSort > b.dispSort
-					}
-					return ad > bd
-				}
-				if ad == bd {
-					return a.dispSort < b.dispSort
-				}
-				return ad < bd
+				return sortLess(rows[i].sortKey, rows[j].sortKey, opts.SortDesc)
 			})
 		}
 
@@ -436,66 +399,77 @@ func renderFromRaw(key string, it types.Item, m map[string]any) string {
 	}
 }
 
-// computeSortKey derives display string and best-effort numeric value for sorting.
+// sortKey is a row's value for --sort: numbers compare numerically, text
+// case-insensitively, and the classes never mix (see sortLess).
+type sortKey struct {
+	disp    string
+	num     float64
+	hasNum  bool
+	missing bool
+}
+
+// sortLess orders numbers first, then text, then missing values; --desc
+// reverses the order within numbers and within text only. Keeping the classes
+// apart keeps the order transitive when a column mixes numbers and text.
+func sortLess(a, b sortKey, desc bool) bool {
+	class := func(k sortKey) int {
+		switch {
+		case k.missing:
+			return 2
+		case k.hasNum:
+			return 0
+		}
+		return 1
+	}
+	if ca, cb := class(a), class(b); ca != cb {
+		return ca < cb
+	}
+	if a.missing {
+		return false
+	}
+	if desc {
+		a, b = b, a
+	}
+	if a.hasNum {
+		if a.num != b.num {
+			return a.num < b.num
+		}
+		return a.disp < b.disp
+	}
+	if al, bl := strings.ToLower(a.disp), strings.ToLower(b.disp); al != bl {
+		return al < bl
+	}
+	return a.disp < b.disp
+}
+
+// computeSortKey derives the display string and best-effort numeric value for sorting.
 // It handles known YF-backed columns (preferring raw values), YAML custom fields,
 // formatted strings (currency, K/M/B/T), and percentages like chg%.
-func computeSortKey(col string, it types.Item, m map[string]any) (disp string, num float64, hasNum bool, missing bool) {
+func computeSortKey(col string, it types.Item, m map[string]any) sortKey {
 	key := col
 	if k, ok := columns.Canonical(col); ok {
 		key = k
 	}
 	// Display value using render to ensure consistent fallback behavior
-	disp = renderFromRaw(key, it, m)
+	disp := renderFromRaw(key, it, m)
 	d := strings.TrimSpace(disp)
 	if d == "" {
-		return disp, 0, false, true
+		return sortKey{disp: disp, missing: true}
 	}
-
-	// Try to extract numeric raw for known keys
-	// Special-case chg%
-	if key == "chg%" {
-		if v, ok := columns.Extract(m, "price.regularMarketChangePercent.raw"); ok {
-			if f, err := parseFloatStrict(v); err == nil {
-				return disp, f, true, false
-			}
-		}
-	}
-	// If key has a registered def with a .fmt path, try .raw first
+	// A registered Yahoo column sorts on its raw value: every ".fmt" fallback
+	// path maps to its ".raw" twin.
 	if def, ok := columns.GetDef(key); ok && strings.Contains(def.Path, ".fmt") {
-		rawPath := strings.Replace(def.Path, ".fmt", ".raw", 1)
-		if v, ok := columns.Extract(m, rawPath); ok {
+		if v, ok := columns.Extract(m, strings.ReplaceAll(def.Path, ".fmt", ".raw")); ok {
 			if f, err := parseFloatStrict(v); err == nil {
-				return disp, f, true, false
+				return sortKey{disp: disp, num: f, hasNum: true}
 			}
 		}
 	}
-
-	// Fallback: parse formatted text (currency, percent, K/M/B/T)
+	// Formatted text (currency, percent, K/M/B/T), including YAML fields.
 	if f, ok := parseFormattedNumber(d); ok {
-		return disp, f, true, false
+		return sortKey{disp: disp, num: f, hasNum: true}
 	}
-
-	// YAML custom fields may be numeric; try to parse directly from item.Fields case-insensitively
-	if it.Fields != nil {
-		lkey := strings.ToLower(key)
-		for fk, fv := range it.Fields {
-			if strings.ToLower(fk) == lkey {
-				s := strings.TrimSpace(fmt.Sprint(fv))
-				if s != "" {
-					if f, err := parseFloatStrict(s); err == nil {
-						return disp, f, true, false
-					}
-					if f, ok := parseFormattedNumber(s); ok {
-						return disp, f, true, false
-					}
-				}
-				break
-			}
-		}
-	}
-
-	// Not numeric; use display string for lexicographic sort
-	return disp, 0, false, false
+	return sortKey{disp: disp}
 }
 
 // parseFloatStrict tries to parse a plain float string.
@@ -503,64 +477,53 @@ func parseFloatStrict(s string) (float64, error) {
 	return strconv.ParseFloat(strings.TrimSpace(s), 64)
 }
 
-// parseFormattedNumber parses values like "$1,234.56", "1.2B", "-3.4%", "(5.6)", etc.
+// formattedNumberRx matches a whole cell that is one number as Yahoo or a
+// YAML file formats it: optional sign and currency symbol, digits with
+// optional thousands commas and decimals, an optional K/M/B/T multiplier and
+// an optional percent sign ("$1,234.56", "1.2B", "-3.4%", "4.37k").
+var formattedNumberRx = regexp.MustCompile(`^([+-])?[$¥€£]?([+-])?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)([KMBTkmbt])?%?$`)
+
+// parseFormattedNumber parses a cell that is a single formatted number, such
+// as "$1,234.56", "1.2B", "-3.4%" or "(5.6)". Text that merely contains digits
+// ("up 12%", "Sony 2025", a date) is not a number. Percent values stay in
+// percent units (5.3% => 5.3).
 func parseFormattedNumber(s string) (float64, bool) {
-	if s == "" {
-		return 0, false
-	}
-	t := strings.TrimSpace(s)
-	// Handle parentheses for negatives
+	t := strings.Join(strings.Fields(s), "")
 	neg := false
 	if strings.HasPrefix(t, "(") && strings.HasSuffix(t, ")") {
 		neg = true
-		t = strings.TrimSpace(t[1 : len(t)-1])
+		t = t[1 : len(t)-1]
 	}
-	// Strip currency symbols and spaces
-	// Keep digits, signs, dot, percent, and K/M/B/T suffixes
-	cleaned := make([]rune, 0, len(t))
-	for _, r := range t {
-		if (r >= '0' && r <= '9') || r == '.' || r == '-' || r == '+' || r == '%' || r == 'K' || r == 'M' || r == 'B' || r == 'T' || r == 'k' || r == 'm' || r == 'b' || r == 't' {
-			cleaned = append(cleaned, r)
+	// Plain Go float text, e.g. a large YAML number printed as "1.5e+07".
+	if f, err := strconv.ParseFloat(t, 64); err == nil && strings.ContainsAny(t, "0123456789") && !math.IsInf(f, 0) && !math.IsNaN(f) {
+		if neg {
+			f = -f
 		}
+		return f, true
 	}
-	u := string(cleaned)
-	if u == "" {
+	g := formattedNumberRx.FindStringSubmatch(t)
+	if g == nil {
 		return 0, false
 	}
-	// Percent
-	isPct := strings.HasSuffix(u, "%")
-	if isPct {
-		u = strings.TrimSuffix(u, "%")
-	}
-	// Suffix multiplier
-	mult := 1.0
-	if len(u) > 0 {
-		last := u[len(u)-1]
-		switch last {
-		case 'K', 'k':
-			mult = 1e3
-			u = u[:len(u)-1]
-		case 'M', 'm':
-			mult = 1e6
-			u = u[:len(u)-1]
-		case 'B', 'b':
-			mult = 1e9
-			u = u[:len(u)-1]
-		case 'T', 't':
-			mult = 1e12
-			u = u[:len(u)-1]
-		}
-	}
-	f, err := strconv.ParseFloat(u, 64)
+	f, err := strconv.ParseFloat(strings.ReplaceAll(g[3], ",", ""), 64)
 	if err != nil {
 		return 0, false
+	}
+	if g[1] == "-" || g[2] == "-" {
+		neg = !neg
+	}
+	switch g[4] {
+	case "K", "k":
+		f *= 1e3
+	case "M", "m":
+		f *= 1e6
+	case "B", "b":
+		f *= 1e9
+	case "T", "t":
+		f *= 1e12
 	}
 	if neg {
 		f = -f
 	}
-	if isPct {
-		// Keep as percentage value (e.g., 5.3% => 5.3)
-		// Do not convert to fraction; sorting by displayed percent is expected
-	}
-	return f * mult, true
+	return f, true
 }
