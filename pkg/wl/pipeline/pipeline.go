@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -20,6 +21,9 @@ type Runner struct {
 	Renderer render.Renderer
 	Writer   io.Writer
 	Fetcher  Fetcher
+	// Errors receives one line per symbol whose quote fetch failed, after
+	// rendering (the table shows such rows blank). Nil discards them.
+	Errors io.Writer
 }
 
 // Fetcher is the part of the Yahoo client needed by the pipeline.
@@ -108,7 +112,7 @@ func (r *Runner) Execute(ctx context.Context, spec any, opts ExecuteOptions) err
 		wg.Wait()
 	}
 
-	return r.Renderer.Render(r.Writer, lists, render.RenderOptions{
+	if err := r.Renderer.Render(r.Writer, lists, render.RenderOptions{
 		Columns:     opts.Columns,
 		Color:       opts.Color,
 		PrettyJSON:  opts.PrettyJSON,
@@ -116,5 +120,26 @@ func (r *Runner) Execute(ctx context.Context, spec any, opts ExecuteOptions) err
 		TermWidth:   opts.TermWidth,
 		SortBy:      opts.SortBy,
 		SortDesc:    opts.SortDesc,
-	})
+	}); err != nil {
+		return err
+	}
+	r.reportFetchErrors(lists)
+	return nil
+}
+
+// reportFetchErrors writes each failed symbol once, in list order.
+func (r *Runner) reportFetchErrors(lists []types.Watchlist) {
+	if r.Errors == nil {
+		return
+	}
+	seen := map[string]bool{}
+	for _, l := range lists {
+		for _, it := range l.Items {
+			if it.Error == "" || seen[it.Sym] {
+				continue
+			}
+			seen[it.Sym] = true
+			fmt.Fprintf(r.Errors, "wl: %s: %s\n", render.TermSafe(it.Sym), render.TermSafe(it.Error))
+		}
+	}
 }

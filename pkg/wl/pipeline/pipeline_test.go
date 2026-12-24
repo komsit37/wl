@@ -114,3 +114,22 @@ func TestSampleTableGolden(t *testing.T) {
 	table, _ := run(t, source.YAMLSource{}, filepath.Join("..", "..", "..", "samples", "simple.yaml"), []string{"sym", "name", "price", "chg%", "note", "good"}, render.NewTableRenderer())
 	checkGolden(t, "table.txt", text.StripEscape(table))
 }
+
+func TestFetchErrorsReportedOnce(t *testing.T) {
+	src := source.StaticSource{
+		{Name: "a", Items: []types.Item{{Sym: "BAD", Fields: map[string]any{}}, {Sym: "AAPL", Fields: map[string]any{}}}},
+		{Name: "b", Items: []types.Item{{Sym: "BAD", Fields: map[string]any{}}}},
+	}
+	var out, errs bytes.Buffer
+	f := &fakeFetcher{calls: map[string][]yfgo.QuoteSummaryModule{}}
+	r := pipeline.Runner{Source: src, Renderer: render.NewTableRenderer(), Writer: &out, Fetcher: f, Errors: &errs}
+	if err := r.Execute(context.Background(), nil, pipeline.ExecuteOptions{Columns: []string{"sym", "price"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := errs.String(), "wl: BAD: quote unavailable\n"; got != want {
+		t.Fatalf("errors = %q, want %q", got, want)
+	}
+	if !strings.Contains(out.String(), "2,310.50") {
+		t.Fatalf("good symbol not rendered: %q", out.String())
+	}
+}

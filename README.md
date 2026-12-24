@@ -260,7 +260,7 @@ wl <dir> --filter "/^watchlist\/tech$/"  # regex
 
 JSON is an array of watchlists. Each list includes its display `name`, its `file` path relative to the input directory (or the base name for a single file), the `group` path inside that file, computed `columns`, and `items`. For `wl quote`, the list name is `quote`, with an empty file and group.
 
-Each item has `sym`, a Yahoo name when available (falling back to the YAML name), typed custom YAML `fields`, and `quote` values for the requested Yahoo columns. A quote value has `raw` (number, string, or `null`) and `fmt` (the table's display string without color). `error` is `null` or a message for that symbol; other symbols still render if one fetch fails.
+Each item has `sym`, a Yahoo name when available (falling back to the YAML name), typed custom YAML `fields`, and `quote` values for the requested Yahoo columns. A quote value has `raw` (number, string, or `null`) and `fmt` (the table's display string without color). `error` is `null` or a message for that symbol; other symbols still render if one fetch fails. Every failed fetch is also reported once on stderr as `wl: SYMBOL: message`, in any output format; in a table its row stays blank.
 
 ```json
 [{"name":"Japan/activists/Elliott","file":"Japan/activists.yaml","group":["Elliott"],"columns":["sym","name","price","chg%","cost"],"items":[{"sym":"6503.T","name":"Mitsubishi Electric","fields":{"cost":1850},"quote":{"price":{"raw":2310.5,"fmt":"2,310.50"},"chg%":{"raw":-1.23,"fmt":"-1.23%"}},"error":null}]}]

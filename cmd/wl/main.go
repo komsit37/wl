@@ -520,6 +520,7 @@ func main() {
 				Renderer: rnd,
 				Writer:   os.Stdout,
 				Fetcher:  fetcher,
+				Errors:   os.Stderr,
 			}
 			return run.Execute(cmd.Context(), spec, pipeline.ExecuteOptions{
 				Columns:     cols,
