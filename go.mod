@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/jedib0t/go-pretty/v6 v6.6.8
-	github.com/komsit37/yf-go v0.0.0-20251025053802-3c074de3afe9
+	github.com/komsit37/yf-go v0.0.0-20261224025422-f422483cb39c
 	github.com/mattn/go-runewidth v0.0.16
 	github.com/spf13/cobra v1.8.0
 	github.com/spf13/viper v1.18.2
@@ -30,6 +30,7 @@ require (
 	go.uber.org/atomic v1.9.0 // indirect
 	go.uber.org/multierr v1.9.0 // indirect
 	golang.org/x/exp v0.0.0-20230905200255-921286631fa9 // indirect
+	golang.org/x/image v0.24.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	gopkg.in/ini.v1 v1.67.0 // indirect
 )
